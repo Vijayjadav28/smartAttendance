@@ -8,9 +8,11 @@ import AttendanceRecognition from "./components/AttendanceRecognition";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Login from "./components/Login";
 import Register from "./components/Register";
-import Dashboard from "./components/Dashboard";
-import Students from "./components/Students";
+import Dashboard from "./components/Dashboard/Dashboard";
+import Students from "./components/Students/Students";
 import Attendance from "./components/Attendance";
+import ManualAttendance from "./components/ManualAttendance";
+
 
 function App() {
   return (
@@ -28,6 +30,7 @@ function App() {
           element={<AttendanceRecognition />}
         />
         <Route path="/attendance" element={<Attendance />} />
+        <Route path="/manual-attendance" element={<ManualAttendance />} />
       </Routes>
     </BrowserRouter>
   );

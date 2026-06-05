@@ -6,6 +6,8 @@ import { useNavigate, Link } from "react-router-dom";
 const Login = () => {
   const navigate = useNavigate();
 
+  const [count,setCount]=useState(0);
+
   const [formData, setFormData] = useState({
     email: "",
     password: "",
@@ -67,6 +69,7 @@ const Login = () => {
         <button style={styles.button}>
           Login
         </button>
+     
 
         <p>
           Don't have account?
