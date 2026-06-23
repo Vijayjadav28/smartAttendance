@@ -1,134 +1,149 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import api from "../lib/api";
 
-import axios from "axios";
-import { Link, useNavigate } from "react-router-dom";
+const STATUSES = ["Present", "Absent", "Leave"];
+const today = () => new Date().toISOString().split("T")[0];
 
 const ManualAttendance = () => {
   const navigate = useNavigate();
+
   const [students, setStudents] = useState([]);
+  const [date, setDate] = useState(today());
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    fetchStudents();
+    const load = async () => {
+      try {
+        const { data } = await api.get("/students");
+        // Everyone starts as Present; the admin only flips the exceptions.
+        setStudents(data.map((s) => ({ ...s, status: "Present" })));
+      } catch (error) {
+        console.error("Failed to load students:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    load();
   }, []);
 
-  const fetchStudents = async () => {
-    try {
-      const token = localStorage.getItem("token");
-
-      const { data } = await axios.get("http://localhost:5000/api/students", {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      const updatedStudents = data.map((student) => ({
-        ...student,
-        status: "Present",
-      }));
-
-      setStudents(updatedStudents);
-    } catch (error) {
-      console.log(error);
-    }
-  };
-
-  const handleStatusChange = (id, status) => {
+  const setStatus = (id, status) =>
     setStudents((prev) =>
-      prev.map((student) =>
-        student._id === id ? { ...student, status } : student,
-      ),
+      prev.map((s) => (s._id === id ? { ...s, status } : s)),
     );
-  };
 
-  const submitAttendance = async () => {
+  const setAll = (status) =>
+    setStudents((prev) => prev.map((s) => ({ ...s, status })));
+
+  const handleSubmit = async () => {
+    setSaving(true);
     try {
-      const token = localStorage.getItem("token");
-
-      await axios.post(
-        "http://localhost:5000/api/attendance/manual",
-        { students },
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        },
-      );
-
-      alert("Attendance Submitted");
+      await api.post("/attendance/manual", { students, date });
       navigate("/attendance");
     } catch (error) {
-      console.log(error);
+      alert(error.response?.data?.message || "Could not submit attendance");
+    } finally {
+      setSaving(false);
     }
   };
 
+  if (loading) {
+    return (
+      <div className="loading-screen">
+        <div className="spinner" />
+      </div>
+    );
+  }
+
   return (
-    <div style={styles.container}>
-      <h1>Manual Attendance</h1>
+    <>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Manual Attendance</h1>
+          <p className="page-subtitle">Mark attendance by hand for any date</p>
+        </div>
+        <button
+          className="btn btn-primary"
+          onClick={handleSubmit}
+          disabled={saving || students.length === 0}
+        >
+          {saving ? "Submitting..." : "Submit Attendance"}
+        </button>
+      </div>
 
-      <table style={styles.table}>
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Roll No</th>
-            <th>Present</th>
-            <th>Absent</th>
-          </tr>
-        </thead>
+      <div className="toolbar">
+        <div className="form-group" style={{ margin: 0 }}>
+          <label className="label">Date</label>
+          <input
+            className="input"
+            type="date"
+            value={date}
+            max={today()}
+            onChange={(e) => setDate(e.target.value)}
+          />
+        </div>
+        <div className="filter-group">
+          <button className="chip" onClick={() => setAll("Present")}>
+            All Present
+          </button>
+          <button className="chip" onClick={() => setAll("Absent")}>
+            All Absent
+          </button>
+        </div>
+      </div>
 
-        <tbody>
-          {students.map((student) => (
-            <tr key={student._id}>
-              <td>{student.name}</td>
-
-              <td>{student.stud_roll}</td>
-
-              <td>
-                <input
-                  type="radio"
-                  name={student._id}
-                  checked={student.status === "Present"}
-                  onChange={() => handleStatusChange(student._id, "Present")}
-                />
-              </td>
-
-              <td>
-                <input
-                  type="radio"
-                  name={student._id}
-                  checked={student.status === "Absent"}
-                  onChange={() => handleStatusChange(student._id, "Absent")}
-                />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      <button style={styles.button} onClick={submitAttendance}>
-        Submit Attendance
-      </button>
-    </div>
+      <div className="table-card">
+        <div className="table-scroll">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Roll No</th>
+                <th>Department</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {students.length === 0 ? (
+                <tr>
+                  <td colSpan="4">
+                    <div className="empty-state">
+                      <div className="empty-icon">🎓</div>
+                      No students to mark. Add students first.
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                students.map((student) => (
+                  <tr key={student._id}>
+                    <td>
+                      <strong>{student.name}</strong>
+                    </td>
+                    <td>{student.stud_roll}</td>
+                    <td>{student.department}</td>
+                    <td>
+                      <div className="filter-group">
+                        {STATUSES.map((status) => (
+                          <button
+                            key={status}
+                            className={`chip ${student.status === status ? "active" : ""}`}
+                            onClick={() => setStatus(student._id, status)}
+                          >
+                            {status}
+                          </button>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
   );
-};
-
-const styles = {
-  container: {
-    padding: "30px",
-  },
-
-  table: {
-    width: "100%",
-    borderCollapse: "collapse",
-    marginTop: "20px",
-  },
-
-  button: {
-    marginTop: "20px",
-    padding: "10px 20px",
-    background: "green",
-    color: "white",
-    border: "none",
-  },
 };
 
 export default ManualAttendance;

@@ -1,111 +1,83 @@
-import React, { useState } from "react";
-import axios from "axios";
+import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-
+import api from "../lib/api";
 
 const Login = () => {
   const navigate = useNavigate();
 
-  const [count,setCount]=useState(0);
+  const [form, setForm] = useState({ email: "", password: "" });
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const [formData, setFormData] = useState({
-    email: "",
-    password: "",
-  });
-
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
-  };
+  const handleChange = (e) =>
+    setForm({ ...form, [e.target.name]: e.target.value });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError("");
+    setLoading(true);
 
     try {
-      const { data } = await axios.post(
-        "http://localhost:5000/api/auth/login",
-        formData
-      );
+      const { data } = await api.post("/auth/login", form);
 
-      localStorage.setItem(
-        "token",
-        data.token
-      );
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("admin", JSON.stringify(data.admin));
 
-      alert("Login Successful");
-
-      navigate("/dashboard");
-    } catch (error) {
-      alert(error.response.data.message);
+      navigate("/");
+    } catch (err) {
+      setError(err.response?.data?.message || "Login failed. Try again.");
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <div style={styles.container}>
-      <form
-        onSubmit={handleSubmit}
-        style={styles.form}
-      >
-        <h2>Login</h2>
+    <div className="auth-page">
+      <form className="auth-card" onSubmit={handleSubmit}>
+        <div className="auth-brand">
+          <span>✨</span> Smart Attendance
+        </div>
+        <h1 className="auth-title">Welcome back</h1>
+        <p className="auth-subtitle">Sign in to your admin account</p>
 
-        <input
-          type="email"
-          name="email"
-          placeholder="Email"
-          onChange={handleChange}
-          style={styles.input}
-        />
+        {error && <div className="auth-error">{error}</div>}
 
-        <input
-          type="password"
-          name="password"
-          placeholder="Password"
-          onChange={handleChange}
-          style={styles.input}
-        />
+        <div className="form-group">
+          <label className="label">Email</label>
+          <input
+            className="input"
+            type="email"
+            name="email"
+            placeholder="you@example.com"
+            value={form.email}
+            onChange={handleChange}
+            required
+          />
+        </div>
 
-        <button style={styles.button}>
-          Login
+        <div className="form-group">
+          <label className="label">Password</label>
+          <input
+            className="input"
+            type="password"
+            name="password"
+            placeholder="••••••••"
+            value={form.password}
+            onChange={handleChange}
+            required
+          />
+        </div>
+
+        <button className="btn btn-primary btn-block" disabled={loading}>
+          {loading ? "Signing in..." : "Sign In"}
         </button>
-     
 
-        <p>
-          Don't have account?
-          <Link to="/register">
-            {" "}
-            Register
-          </Link>
+        <p className="auth-footer">
+          Don't have an account? <Link to="/register">Register</Link>
         </p>
       </form>
     </div>
   );
-};
-
-const styles = {
-  container: {
-    display: "flex",
-    justifyContent: "center",
-    alignItems: "center",
-    height: "100vh",
-  },
-
-  form: {
-    display: "flex",
-    flexDirection: "column",
-    width: "300px",
-    gap: "10px",
-  },
-
-  input: {
-    padding: "10px",
-  },
-
-  button: {
-    padding: "10px",
-    cursor: "pointer",
-  },
 };
 
 export default Login;

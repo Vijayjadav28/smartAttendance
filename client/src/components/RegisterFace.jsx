@@ -1,188 +1,168 @@
-import React, {
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-
+import { useEffect, useRef, useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
 import Webcam from "react-webcam";
-
 import * as faceapi from "face-api.js";
+import api from "../lib/api";
 
-import axios from "axios";
-
-import { useParams } from "react-router-dom";
+const MODEL_URL = "/models";
 
 const RegisterFace = () => {
   const { id } = useParams();
+  const navigate = useNavigate();
 
   const webcamRef = useRef(null);
-
-  const [cameraOn, setCameraOn] =
-    useState(false);
-
-  const [descriptorSaved, setDescriptorSaved] =
-    useState(false);
-
   const intervalRef = useRef(null);
 
+  const [student, setStudent] = useState(null);
+  const [modelsLoaded, setModelsLoaded] = useState(false);
+  const [cameraOn, setCameraOn] = useState(false);
+  const [status, setStatus] = useState("Load the camera and look straight ahead.");
+  const [saved, setSaved] = useState(false);
+
+  // Load the face-api models once and look up the student's name.
   useEffect(() => {
-    loadModels();
-  }, []);
+    const init = async () => {
+      await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+      await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+      await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+      setModelsLoaded(true);
 
-  const loadModels = async () => {
-    const MODEL_URL = "/models";
+      const { data } = await api.get("/students");
+      setStudent(data.find((s) => s._id === id) || null);
+    };
+    init();
 
-    await faceapi.nets.tinyFaceDetector.loadFromUri(
-      MODEL_URL
-    );
-
-    await faceapi.nets.faceLandmark68Net.loadFromUri(
-      MODEL_URL
-    );
-
-    await faceapi.nets.faceRecognitionNet.loadFromUri(
-      MODEL_URL
-    );
-
-    console.log("Models Loaded");
-  };
+    // Stop the camera if the user navigates away mid-capture. We intentionally
+    // read the live ref here: the webcam only mounts after capture starts, so we
+    // need its current stream at unmount time, not the (null) value from setup.
+    return () => {
+      clearInterval(intervalRef.current);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      const stream = webcamRef.current?.video?.srcObject;
+      stream?.getTracks().forEach((track) => track.stop());
+    };
+  }, [id]);
 
   const startCamera = () => {
     setCameraOn(true);
+    setSaved(false);
+    setStatus("Detecting your face...");
 
-    intervalRef.current = setInterval(
-      async () => {
-        if (
-          webcamRef.current &&
-          webcamRef.current.video &&
-          webcamRef.current.video
-            .readyState === 4
-        ) {
-          const video =
-            webcamRef.current.video;
-
-          if (
-            video.videoWidth === 0 ||
-            video.videoHeight === 0
-          )
-            return;
-
-          const detections =
-            await faceapi
-              .detectAllFaces(
-                video,
-                new faceapi.TinyFaceDetectorOptions()
-              )
-              .withFaceLandmarks()
-              .withFaceDescriptors();
-
-          if (
-            detections.length > 0 &&
-            !descriptorSaved
-          ) {
-            const descriptor =
-              Array.from(
-                detections[0].descriptor
-              );
-
-            const token =
-              localStorage.getItem(
-                "token"
-              );
-
-            await axios.post(
-              `http://localhost:5000/api/students/descriptor/${id}`,
-              {
-                descriptor,
-              },
-              {
-                headers: {
-                  Authorization: `Bearer ${token}`,
-                },
-              }
-            );
-
-            alert(
-              "Face Registered Successfully"
-            );
-
-            setDescriptorSaved(true);
-
-            stopCamera();
-          }
-        }
-      },
-      2000
-    );
+    intervalRef.current = setInterval(captureFace, 1500);
   };
 
   const stopCamera = () => {
+    clearInterval(intervalRef.current);
     setCameraOn(false);
+
+    const stream = webcamRef.current?.video?.srcObject;
+    stream?.getTracks().forEach((track) => track.stop());
+  };
+
+  // Grab one frame, compute the face descriptor and save it to the student.
+  const captureFace = async () => {
+    const video = webcamRef.current?.video;
+    if (!video || video.readyState !== 4) return;
+
+    const detection = await faceapi
+      .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+      .withFaceLandmarks()
+      .withFaceDescriptor();
+
+    if (!detection) {
+      setStatus("No face detected — move closer to the camera.");
+      return;
+    }
 
     clearInterval(intervalRef.current);
 
-    const stream =
-      webcamRef.current?.video?.srcObject;
-
-    if (stream) {
-      const tracks = stream.getTracks();
-
-      tracks.forEach((track) =>
-        track.stop()
-      );
+    try {
+      await api.post(`/students/descriptor/${id}`, {
+        descriptor: Array.from(detection.descriptor),
+      });
+      setSaved(true);
+      setStatus("Face registered successfully!");
+      stopCamera();
+      setTimeout(() => navigate("/students"), 1500);
+    } catch (error) {
+      setStatus(error.response?.data?.message || "Failed to save face.");
     }
   };
 
   return (
-    <div style={styles.container}>
-      <h1>Register Student Face</h1>
-
-      {cameraOn && (
-        <Webcam
-          ref={webcamRef}
-          screenshotFormat="image/jpeg"
-          width={500}
-        />
-      )}
-
-      <div style={{ marginTop: "20px" }}>
-        <button
-          onClick={startCamera}
-          style={styles.button}
-        >
-          Start Camera
-        </button>
-
-        <button
-          onClick={stopCamera}
-          style={styles.stopButton}
-        >
-          Stop Camera
+    <>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Register Face</h1>
+          <p className="page-subtitle">
+            {student ? `${student.name} · ${student.stud_roll}` : "Capture a face for recognition"}
+          </p>
+        </div>
+        <button className="btn btn-secondary" onClick={() => navigate("/students")}>
+          ← Back
         </button>
       </div>
-    </div>
+
+      <div className="card" style={{ maxWidth: 640, margin: "0 auto", textAlign: "center" }}>
+        {!modelsLoaded ? (
+          <div className="loading-screen" style={{ minHeight: 200 }}>
+            <div className="spinner" />
+            <p>Loading face models...</p>
+          </div>
+        ) : (
+          <>
+            <div
+              style={{
+                borderRadius: 12,
+                overflow: "hidden",
+                background: "#0f172a",
+                minHeight: 360,
+                display: "grid",
+                placeItems: "center",
+              }}
+            >
+              {cameraOn ? (
+                <Webcam
+                  ref={webcamRef}
+                  audio={false}
+                  screenshotFormat="image/jpeg"
+                  width={560}
+                  videoConstraints={{ facingMode: "user" }}
+                  style={{ display: "block", width: "100%" }}
+                />
+              ) : (
+                <div style={{ color: "#94a3b8", padding: "2rem" }}>
+                  📷 Camera is off
+                </div>
+              )}
+            </div>
+
+            <p
+              style={{
+                margin: "1.25rem 0",
+                fontWeight: 600,
+                color: saved ? "var(--present)" : "var(--text-muted)",
+              }}
+            >
+              {status}
+            </p>
+
+            <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center" }}>
+              {!cameraOn ? (
+                <button className="btn btn-primary" onClick={startCamera}>
+                  Start Camera
+                </button>
+              ) : (
+                <button className="btn btn-danger" onClick={stopCamera}>
+                  Stop Camera
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </>
   );
-};
-
-const styles = {
-  container: {
-    textAlign: "center",
-    paddingTop: "40px",
-  },
-
-  button: {
-    padding: "10px 20px",
-    marginRight: "10px",
-    cursor: "pointer",
-  },
-
-  stopButton: {
-    padding: "10px 20px",
-    cursor: "pointer",
-    background: "red",
-    color: "white",
-    border: "none",
-  },
 };
 
 export default RegisterFace;

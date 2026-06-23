@@ -7,15 +7,13 @@ const protect = require("../middleware/authMiddleware");
 const {
   markAttendance,
   getAttendance,
+  getAttendanceByDate,
   manualAttendance,
 } = require("../controllers/attendanceController");
 
 router.post("/mark", protect, markAttendance);
-router.get("/", protect, getAttendance);    
-router.post(
-  "/manual",
-  protect,
-  manualAttendance,
-);
+router.post("/manual", protect, manualAttendance);
+router.get("/date/:date", protect, getAttendanceByDate);
+router.get("/", protect, getAttendance);
 
 module.exports = router;

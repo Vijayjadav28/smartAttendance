@@ -1,278 +1,253 @@
-import React, { useEffect, useState } from "react";
-import axios from "axios";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import api, { photoUrl } from "../../lib/api";
+
+const emptyForm = { name: "", stud_roll: "", department: "" };
 
 const Students = () => {
   const navigate = useNavigate();
 
   const [students, setStudents] = useState([]);
-
-  const [formData, setFormData] = useState({
-    name: "",
-    stud_roll: "",
-    department: "",
-  });
-
+  const [loading, setLoading] = useState(true);
+  const [showModal, setShowModal] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState(emptyForm);
   const [photo, setPhoto] = useState(null);
 
-  const token = localStorage.getItem("token");
-
-  // GET STUDENTS
+  // Refresh the table (used after adding or deleting a student).
   const fetchStudents = async () => {
-    try {
-      const { data } = await axios.get("http://localhost:5000/api/students", {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      setStudents(data);
-    } catch (error) {
-      console.log(error);
-    }
+    const { data } = await api.get("/students");
+    setStudents(data);
   };
 
   useEffect(() => {
-    fetchStudents();
+    const load = async () => {
+      try {
+        const { data } = await api.get("/students");
+        setStudents(data);
+      } catch (error) {
+        console.error("Failed to load students:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    load();
   }, []);
 
-  // HANDLE INPUT
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
-  };
+  const handleChange = (e) =>
+    setForm({ ...form, [e.target.name]: e.target.value });
 
-  // ADD STUDENT
-  const handleSubmit = async (e) => {
+  const handleAdd = async (e) => {
     e.preventDefault();
-    if (!formData.name || !formData.stud_roll || !formData.department) {
-      alert("Please fill all fields");
-      return;
-    }
-    console.log(formData);
+    setSaving(true);
+
     try {
-      // ADD STUDENT
-      const { data } = await axios.post(
-        "http://localhost:5000/api/students/add",
-        formData,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        },
-      );
+      // 1. Create the student record.
+      const { data } = await api.post("/students/add", form);
 
-      const studentId = data.student._id;
+      // 2. Upload the photo (only if one was chosen).
+      if (photo) {
+        const photoData = new FormData();
+        photoData.append("photo", photo);
+        await api.post(`/students/uploads/${data.student._id}`, photoData);
+      }
 
-      // UPLOAD PHOTO
-      const photoData = new FormData();
-
-      photoData.append("photo", photo);
-
-      await axios.post(
-        `http://localhost:5000/api/students/uploads/${studentId}`,
-        photoData,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        },
-      );
-
-      alert("Student Added Successfully");
-
-      fetchStudents();
-
-      setFormData({
-        name: "",
-        stud_roll: "",
-        department: "",
-      });
-
+      // 3. Reset the form and refresh the list.
+      setForm(emptyForm);
       setPhoto(null);
+      setShowModal(false);
+      fetchStudents();
     } catch (error) {
-      console.log(error);
-      alert("Error");
+      alert(error.response?.data?.message || "Could not add student");
+    } finally {
+      setSaving(false);
     }
   };
 
-  // DELETE STUDENT
-  const deleteStudent = async (id) => {
-    try {
-      await axios.delete(`http://localhost:5000/api/students/${id}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+  const handleDelete = async (student) => {
+    if (!window.confirm(`Delete ${student.name}?`)) return;
 
-      fetchStudents();
+    try {
+      await api.delete(`/students/${student._id}`);
+      setStudents((prev) => prev.filter((s) => s._id !== student._id));
     } catch (error) {
-      console.log(error);
+      console.error("Failed to delete student:", error);
     }
   };
 
   return (
-    <div style={styles.container}>
-      <h1>Students Management</h1>
+    <>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Students</h1>
+          <p className="page-subtitle">{students.length} registered</p>
+        </div>
+        <button className="btn btn-primary" onClick={() => setShowModal(true)}>
+          + Add Student
+        </button>
+      </div>
 
-      {/* FORM */}
-      <form onSubmit={handleSubmit} style={styles.form}>
-        <input
-          type="text"
-          name="name"
-          placeholder="Student Name"
-          value={formData.name}
-          onChange={handleChange}
-          style={styles.input}
-        />
+      {loading ? (
+        <div className="loading-screen">
+          <div className="spinner" />
+        </div>
+      ) : (
+        <div className="table-card">
+          <div className="table-scroll">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Roll No</th>
+                  <th>Department</th>
+                  <th>Face</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {students.length === 0 ? (
+                  <tr>
+                    <td colSpan="5">
+                      <div className="empty-state">
+                        <div className="empty-icon">🎓</div>
+                        No students yet. Add your first one.
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  students.map((student) => (
+                    <tr key={student._id}>
+                      <td>
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "0.75rem",
+                          }}
+                        >
+                          {student.photo ? (
+                            <img
+                              className="avatar"
+                              src={photoUrl(student.photo)}
+                              alt={student.name}
+                            />
+                          ) : (
+                            <div className="avatar avatar-placeholder">
+                              {student.name?.charAt(0).toUpperCase()}
+                            </div>
+                          )}
+                          <strong>{student.name}</strong>
+                        </div>
+                      </td>
+                      <td>{student.stud_roll}</td>
+                      <td>{student.department}</td>
+                      <td>
+                        {student.faceDescriptor?.length > 0 ? (
+                          <span className="badge badge-present">Registered</span>
+                        ) : (
+                          <span className="badge badge-muted">Not set</span>
+                        )}
+                      </td>
+                      <td>
+                        <div className="row-actions">
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            onClick={() =>
+                              navigate(`/students/${student._id}/face`)
+                            }
+                          >
+                            📷 Face
+                          </button>
+                          <button
+                            className="btn btn-danger btn-sm"
+                            onClick={() => handleDelete(student)}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
-        <input
-          type="text"
-          name="stud_roll"
-          placeholder="Roll No"
-          value={formData.stud_roll}
-          onChange={handleChange}
-          style={styles.input}
-        />
+      {showModal && (
+        <div className="modal-overlay" onClick={() => setShowModal(false)}>
+          <form
+            className="modal"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleAdd}
+          >
+            <h2 className="modal-title">Add Student</h2>
 
-        <input
-          type="text"
-          name="department"
-          placeholder="Department"
-          value={formData.department}
-          onChange={handleChange}
-          style={styles.input}
-        />
+            <div className="form-group">
+              <label className="label">Name</label>
+              <input
+                className="input"
+                name="name"
+                value={form.name}
+                onChange={handleChange}
+                placeholder="Student name"
+                required
+              />
+            </div>
 
-        <input
-          type="file"
-          onChange={(e) => setPhoto(e.target.files[0])}
-          style={styles.input}
-        />
-
-        <button style={styles.button}>Add Student</button>
-      </form>
-
-      {/* STUDENTS TABLE */}
-      <table style={styles.table}>
-        <thead>
-          <tr>
-            <th style={styles.th}>Photo</th>
-            <th style={styles.th}>Name</th>
-            <th style={styles.th}>Roll No</th>
-            <th style={styles.th}>Department</th>
-            <th style={styles.th}>Face</th>
-            <th style={styles.th}>Action</th>
-          </tr>
-        </thead>
-
-        <tbody>
-          {students.map((student) => (
-            <tr key={student._id}>
-              <td style={styles.td}>
-                <img
-                  src={`http://localhost:5000/${student.photo}`}
-                  alt=""
-                  width="60"
-                  height="60"
-                  style={{
-                    borderRadius: "50%",
-                    objectFit: "cover",
-                  }}
+            <div className="form-row">
+              <div className="form-group">
+                <label className="label">Roll No</label>
+                <input
+                  className="input"
+                  name="stud_roll"
+                  value={form.stud_roll}
+                  onChange={handleChange}
+                  placeholder="e.g. 101"
+                  required
                 />
-              </td>
+              </div>
+              <div className="form-group">
+                <label className="label">Department</label>
+                <input
+                  className="input"
+                  name="department"
+                  value={form.department}
+                  onChange={handleChange}
+                  placeholder="e.g. MCA"
+                  required
+                />
+              </div>
+            </div>
 
-              <td style={styles.td}>{student.name}</td>
+            <div className="form-group">
+              <label className="label">Photo (optional)</label>
+              <input
+                className="input"
+                type="file"
+                accept="image/*"
+                onChange={(e) => setPhoto(e.target.files[0])}
+              />
+            </div>
 
-              <td style={styles.td}>{student.stud_roll}</td>
-
-              <td style={styles.td}>{student.department}</td>
-
-              <td style={styles.td}>
-                {student.faceDescriptor?.length > 0
-                  ? "Registered"
-                  : "Not Registered"}
-              </td>
-
-              <td style={styles.td}>
-                <button
-                  onClick={() => navigate(`/registerface/${student._id}`)}
-                  style={styles.faceBtn}
-                >
-                  Register Face
-                </button>
-
-                <button
-                  onClick={() => deleteStudent(student._id)}
-                  style={styles.deleteBtn}
-                >
-                  Delete
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setShowModal(false)}
+              >
+                Cancel
+              </button>
+              <button className="btn btn-primary" disabled={saving}>
+                {saving ? "Saving..." : "Add Student"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </>
   );
-};
-
-const styles = {
-  container: {
-    padding: "30px",
-  },
-
-  form: {
-    display: "flex",
-    gap: "10px",
-    marginBottom: "30px",
-    flexWrap: "wrap",
-  },
-
-  input: {
-    padding: "10px",
-  },
-
-  button: {
-    padding: "10px 20px",
-    cursor: "pointer",
-  },
-
-  table: {
-    width: "100%",
-    borderCollapse: "collapse",
-  },
-
-  th: {
-    border: "1px solid #ddd",
-    padding: "12px",
-    background: "#f1f5f9",
-  },
-
-  td: {
-    border: "1px solid #ddd",
-    padding: "12px",
-    textAlign: "center",
-  },
-
-  faceBtn: {
-    padding: "8px",
-    background: "green",
-    color: "white",
-    border: "none",
-    marginRight: "5px",
-    cursor: "pointer",
-  },
-
-  deleteBtn: {
-    padding: "8px",
-    background: "red",
-    color: "white",
-    border: "none",
-    cursor: "pointer",
-  },
 };
 
 export default Students;

@@ -56,9 +56,8 @@ const attendanceSchema = new mongoose.Schema(
   },
 );
 
-// Index for faster queries
+// One attendance record per student per day, plus a fast lookup by date.
 attendanceSchema.index({ student: 1, date: 1 }, { unique: true });
 attendanceSchema.index({ date: 1 });
-attendanceSchema.index({ "student._id": 1 });
 
 module.exports = mongoose.model("Attendance", attendanceSchema);

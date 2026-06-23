@@ -1,108 +1,92 @@
-import React, { useState } from "react";
-import axios from "axios";
+import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
+import api from "../lib/api";
 
 const Register = () => {
   const navigate = useNavigate();
 
-  const [formData, setFormData] = useState({
-    name: "",
-    email: "",
-    password: "",
-  });
+  const [form, setForm] = useState({ name: "", email: "", password: "" });
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
-  };
+  const handleChange = (e) =>
+    setForm({ ...form, [e.target.name]: e.target.value });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError("");
+    setLoading(true);
 
     try {
-      await axios.post(
-        "http://localhost:5000/api/auth/register",
-        formData
-      );
-
-      alert("Registration Successful");
-
-      navigate("/");
-    } catch (error) {
-      alert(error.response.data.message);
+      await api.post("/auth/register", form);
+      navigate("/login");
+    } catch (err) {
+      setError(err.response?.data?.message || "Registration failed. Try again.");
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <div style={styles.container}>
-      <form
-        onSubmit={handleSubmit}
-        style={styles.form}
-      >
-        <h2>Register</h2>
+    <div className="auth-page">
+      <form className="auth-card" onSubmit={handleSubmit}>
+        <div className="auth-brand">
+          <span>✨</span> Smart Attendance
+        </div>
+        <h1 className="auth-title">Create account</h1>
+        <p className="auth-subtitle">Register a new admin to get started</p>
 
-        <input
-          type="text"
-          name="name"
-          placeholder="Name"
-          onChange={handleChange}
-          style={styles.input}
-        />
+        {error && <div className="auth-error">{error}</div>}
 
-        <input
-          type="email"
-          name="email"
-          placeholder="Email"
-          onChange={handleChange}
-          style={styles.input}
-        />
+        <div className="form-group">
+          <label className="label">Full name</label>
+          <input
+            className="input"
+            type="text"
+            name="name"
+            placeholder="Jane Doe"
+            value={form.name}
+            onChange={handleChange}
+            required
+          />
+        </div>
 
-        <input
-          type="password"
-          name="password"
-          placeholder="Password"
-          onChange={handleChange}
-          style={styles.input}
-        />
+        <div className="form-group">
+          <label className="label">Email</label>
+          <input
+            className="input"
+            type="email"
+            name="email"
+            placeholder="you@example.com"
+            value={form.email}
+            onChange={handleChange}
+            required
+          />
+        </div>
 
-        <button style={styles.button}>
-          Register
+        <div className="form-group">
+          <label className="label">Password</label>
+          <input
+            className="input"
+            type="password"
+            name="password"
+            placeholder="••••••••"
+            value={form.password}
+            onChange={handleChange}
+            required
+          />
+        </div>
+
+        <button className="btn btn-primary btn-block" disabled={loading}>
+          {loading ? "Creating account..." : "Register"}
         </button>
 
-        <p>
-          Already have account?
-          <Link to="/"> Login</Link>
+        <p className="auth-footer">
+          Already have an account? <Link to="/login">Sign in</Link>
         </p>
       </form>
     </div>
   );
-};
-
-const styles = {
-  container: {
-    display: "flex",
-    justifyContent: "center",
-    alignItems: "center",
-    height: "100vh",
-  },
-
-  form: {
-    display: "flex",
-    flexDirection: "column",
-    width: "300px",
-    gap: "10px",
-  },
-
-  input: {
-    padding: "10px",
-  },
-
-  button: {
-    padding: "10px",
-    cursor: "pointer",
-  },
 };
 
 export default Register;
